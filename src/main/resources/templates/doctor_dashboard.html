@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<style>
+    /* 定义被选中患者的样式 */
+    .selected-patient {
+        background-color: #e8f4ff !important; /* 浅蓝色背景 */
+        border-left: 5px solid #0d6efd !important; /* 左侧蓝色粗边框 */
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1); /* 轻微阴影 */
+        transition: all 0.3s ease; /* 平滑过渡动画 */
+    }
+
+    /* 鼠标悬停时的效果 */
+    .list-group-item:hover {
+        background-color: #f8f9fa;
+        cursor: pointer;
+    }
+</style>
+<head>
+    <title>医生工作台</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+<nav class="navbar navbar-dark bg-primary px-3">
+    <span class="navbar-brand">医生工作台 - <span th:text="${doctor.realName}"></span></span>
+    <a href="/logout" class="btn btn-outline-light btn-sm">退出</a>
+</nav>
+<div class="container mt-4">
+    <div class="row">
+        <!-- 左侧：患者列表 -->
+        <div class="col-md-5">
+            <div class="card">
+                <div class="card-header bg-info text-white">患者列表</div>
+                <div class="card-body">
+                    <ul class="list-group">
+                        <li class="list-group-item"  th:each="p : ${patients}"  th:id="'patient-row-' + ${p.id}">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <!-- 患者基本信息 -->
+                                <div>
+                                    <strong th:text="${p.realName}" class="fs-5"></strong>
+                                    <span class="badge bg-secondary rounded-pill ms-1" th:text="${p.age} + '岁'"></span>
+                                    <br>
+                                    <small class="text-danger fw-bold" th:text="${p.illnessType} + ' (' + ${p.illnessStage} + ')'"></small>
+                                </div>
+
+                                <!-- 操作按钮区 -->
+                                <div class="d-flex flex-column gap-2">
+                                    <!-- 按钮1: 制定方案 -->
+                                    <button class="btn btn-sm btn-primary"
+                                            th:data-id="${p.id}"
+                                            th:data-name="${p.realName}"
+                                            onclick="selectPatient(this.getAttribute('data-id'), this.getAttribute('data-name'))">
+                                        制定方案
+                                    </button>
+
+                                    <!-- 按钮2: 查看记录 -->
+                                    <a th:href="@{/doctor/patient/{id}/records(id=${p.id})}"
+                                       class="btn btn-sm btn-outline-info" target="_blank">
+                                        📊 查看记录
+                                    </a>
+
+                                    <!-- ✅ 按钮3: 编辑信息 (新增) -->
+
+                                    <button class="btn btn-sm btn-outline-secondary"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#editPatientModal"
+
+
+                                    th:data-id="${p.id}"
+                                    th:data-name="${p.realName}"
+                                    th:data-age="${p.age}"
+                                    th:data-phone="${p.phone ?: ''}"
+
+
+                                    th:data-type="${p.illnessType}"
+                                    th:data-stage="${p.illnessStage}"
+
+
+                                    th:data-prov="${p.province ?: ''}"
+                                    th:data-city="${p.city ?: ''}"
+                                    th:data-dist="${p.district ?: ''}"
+                                    th:data-addr="${p.detailAddress ?: ''}"
+
+                                    onclick="openEditModal(this)">
+                                    ✏️ 修改信息
+                                    </button>
+
+                                </div>
+                            </div>
+
+                            <!-- ✅ 新增：显示方案状态和时间 -->
+                            <div class="mt-2 border-top pt-1">
+                                <!-- 情况A: 从未制定过 -->
+                                <div th:if="${p.lastPlanTime == null}">
+                                    <span class="badge bg-warning text-dark">⚠️ 待制定方案</span>
+                                </div>
+
+                                <!-- 情况B: 已经制定过 -->
+                                <div th:if="${p.lastPlanTime != null}" class="d-flex align-items-center text-success" style="font-size: 0.85em;">
+                                    <span class="badge bg-success me-2">✅ 已制定</span>
+                                    <span>
+                    上次更新: <span th:text="${#temporals.format(p.lastPlanTime, 'yyyy-MM-dd HH:mm')}"></span>
+                </span>
+                                </div>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧：制定方案表单 -->
+        <div class="col-md-7">
+            <!-- 🟢 模板管理卡片 -->
+            <div class="card mb-3 border-primary">
+                <div class="card-header bg-primary text-white">
+                    📚 方案模板库 (一键调取)
+                </div>
+                <div class="card-body bg-light">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-8">
+                            <select class="form-select" id="templateSelect" onchange="applyTemplate(this)">
+                                <option value="" selected>-- 请选择一个通用方案模板 --</option>
+                                <!-- 循环显示数据库里的模板 -->
+                                <!-- 使用 th:data-* 将模板的详细内容绑定到 option 标签上 -->
+                                <option th:each="t : ${templates}"
+                                        th:value="${t.id}"
+                                        th:text="${t.name} + ' (' + ${t.illnessType} + ')'"
+                                        th:data-b="${t.breakfast}"
+                                        th:data-l="${t.lunch}"
+                                        th:data-d="${t.dinner}"
+                                        th:data-a="${t.advice}">
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="button" class="btn btn-outline-success w-100" data-bs-toggle="modal" data-bs-target="#saveTemplateModal">
+                                💾 存为新模板
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 📝 具体患者方案编辑卡片 -->
+            <div class="card">
+                <div class="card-header bg-success text-white">
+                    为 <span id="currentPatientName" style="font-weight:bold; text-decoration:underline; color: #ffeb3b;">请先选择患者</span> 制定饮食
+                </div>
+                <div class="card-body">
+                    <form action="/doctor/addPlan" method="post" id="planForm">
+                        <input type="hidden" name="patientId" id="patientIdInput" required>
+
+                        <div class="mb-3">
+                            <label class="fw-bold">🍳 早餐</label>
+                            <textarea name="breakfast" id="inputBreakfast" class="form-control" rows="2" placeholder="填写或从上方模板选择..." required></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="fw-bold">🍚 午餐</label>
+                            <textarea name="lunch" id="inputLunch" class="form-control" rows="2" required></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="fw-bold">🥣 晚餐</label>
+                            <textarea name="dinner" id="inputDinner" class="form-control" rows="2" required></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="fw-bold text-danger">👨‍⚕️ 医嘱</label>
+                            <textarea name="advice" id="inputAdvice" class="form-control" rows="3"></textarea>
+                        </div>
+
+                        <div class="d-flex justify-content-between">
+                            <button type="button" class="btn btn-secondary" onclick="clearForm()">清空</button>
+                            <button type="submit" class="btn btn-success px-5" id="submitBtn" disabled>🚀 发布方案给患者</button>
+                        </div>
+                        <!-- 在 form 内部增加 -->
+<!--                        <div class="mb-3">-->
+<!--                            <label>联系电话</label>-->
+<!--                            <input type="text" name="phone" id="edit_phone" class="form-control">-->
+<!--                        </div>-->
+<!--                        <div class="mb-3">-->
+<!--                            <label>完整住址 (仅展示)</label>-->
+<!--                            <input type="text" id="edit_addr" class="form-control" readonly style="background-color: #f0f0f0;">-->
+<!--                        </div>-->
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 🟢 弹窗：保存新模板 -->
+        <div class="modal fade" id="saveTemplateModal" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">保存当前内容为通用模板</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <form action="/doctor/saveTemplate" method="post">
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label>模板名称</label>
+                                <input type="text" name="name" class="form-control" placeholder="例如：肾病综合征-严格低蛋白版" required>
+                            </div>
+                            <div class="mb-3">
+                                <label>适用病种</label>
+                                <select name="illnessType" class="form-select">
+                                    <option value="通用">通用</option>
+                                    <option value="肾病综合征">肾病综合征</option>
+                                    <option value="IgA肾病">IgA肾病</option>
+                                    <option value="慢性肾功能不全">慢性肾功能不全</option>
+                                </select>
+                            </div>
+                            <!-- 隐藏域：自动获取页面上当前填写的内容 -->
+                            <input type="hidden" name="breakfast" id="tpl_b">
+                            <input type="hidden" name="lunch" id="tpl_l">
+                            <input type="hidden" name="dinner" id="tpl_d">
+                            <input type="hidden" name="advice" id="tpl_a">
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                            <button type="submit" class="btn btn-primary" onclick="syncInputsToTemplate()">确认保存</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 引入 Bootstrap JS (用于弹窗) -->
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+
+        <script>
+            // 1. 应用模板逻辑
+            function applyTemplate(selectObj) {
+                var option = selectObj.options[selectObj.selectedIndex];
+                if (!option.value) return;
+
+                // 从 data-* 属性中读取数据
+                document.getElementById('inputBreakfast').value = option.getAttribute('data-b');
+                document.getElementById('inputLunch').value = option.getAttribute('data-l');
+                document.getElementById('inputDinner').value = option.getAttribute('data-d');
+                document.getElementById('inputAdvice').value = option.getAttribute('data-a');
+            }
+
+            // 2. 保存模板前，把主表单的内容同步到弹窗的隐藏域中
+            function syncInputsToTemplate() {
+                document.getElementById('tpl_b').value = document.getElementById('inputBreakfast').value;
+                document.getElementById('tpl_l').value = document.getElementById('inputLunch').value;
+                document.getElementById('tpl_d').value = document.getElementById('inputDinner').value;
+                document.getElementById('tpl_a').value = document.getElementById('inputAdvice').value;
+            }
+
+            // 3. 原有的选择患者逻辑
+            function selectPatient(id, name) {
+                // 1. 业务逻辑：填充隐藏域和显示名字
+                document.getElementById('patientIdInput').value = id;
+                document.getElementById('currentPatientName').innerText = name;
+                document.getElementById('submitBtn').disabled = false;
+
+                // 2. 视觉逻辑：处理高亮状态
+
+                // A. 移除所有行的高亮样式
+                var allRows = document.querySelectorAll('.list-group-item');
+                allRows.forEach(function(row) {
+                    row.classList.remove('selected-patient');
+                });
+
+                // B. 给当前选中的行添加高亮样式
+                var currentRow = document.getElementById('patient-row-' + id);
+                if (currentRow) {
+                    currentRow.classList.add('selected-patient');
+                }
+
+                // 3. 滚动效果
+                document.querySelector('.card-header.bg-success').scrollIntoView({behavior: 'smooth'});
+            }
+
+            function clearForm() {
+                document.getElementById('planForm').reset();
+                document.getElementById('templateSelect').selectedIndex = 0;
+            }
+        </script>
+
+        <!-- JavaScript 逻辑 -->
+        <script>
+            // 选择患者逻辑 (保持不变)
+            function selectPatient(id, name) {
+                document.getElementById('patientIdInput').value = id;
+                document.getElementById('currentPatientName').innerText = name;
+                document.getElementById('submitBtn').disabled = false;
+
+                // 视觉反馈：滚动到表单顶部
+                document.querySelector('.card-header').scrollIntoView({behavior: 'smooth'});
+            }
+
+            // 🧹 清空表单
+            function clearForm() {
+                document.getElementById('breakfast').value = "";
+                document.getElementById('lunch').value = "";
+                document.getElementById('dinner').value = "";
+                document.getElementById('advice').value = "";
+            }
+
+            // ⚡ 填充模板 (填充后，医生完全可以继续编辑 text area 中的文字)
+            function fillTemplate(type) {
+                // 只有选择了患者才允许填充，或者不限制也可以
+                if(document.getElementById('patientIdInput').value === "") {
+                    alert("请先在左侧选择一位患者！");
+                    return;
+                }
+
+                if(type === 'A') {
+                    document.getElementById('breakfast').value = "麦淀粉煎饼 2张\n鸡蛋清 1个\n加糖藕粉 1碗";
+                    document.getElementById('lunch').value = "低蛋白米饭 150g\n白菜炖粉丝 (多油)\n瘦猪肉片 25g";
+                    document.getElementById('dinner').value = "麦淀粉水晶包 3个\n土豆炖肉末 (肉15g)\n油淋生菜 (焯水)";
+                    document.getElementById('advice').value = "【重点】：主食必须使用麦淀粉制品。肉类总量控制在40g以内。注意蔬菜焯水去除钾离子。";
+                }
+                else if (type === 'B') {
+                    document.getElementById('breakfast').value = "低蛋白大米红薯粥 1碗\n凉拌黄瓜 (多香油)\n麦淀粉蒸糕 1块";
+                    document.getElementById('lunch').value = "麦淀粉手擀面 1碗\n彩椒炒鸡丁 (鸡肉30g)\n清炒西葫芦";
+                    document.getElementById('dinner').value = "低蛋白什锦炒饭 (胡萝卜/玉米/黄瓜)\n紫菜蛋花汤 (少盐)";
+                    document.getElementById('advice').value = "【重点】：为了达到1500kcal热量，炒菜请务必多放植物油。避免食用坚果、巧克力等高磷食物。";
+                }
+            }
+        </script>
+    </div>
+</div>
+
+<script>
+    // 这个函数不需要改动，它依然接收 id 和 name
+    function selectPatient(id, name) {
+        document.getElementById('patientIdInput').value = id;
+        document.getElementById('currentPatientName').innerText = name;
+        document.getElementById('submitBtn').disabled = false;
+    }
+</script>
+<!-- 🟢 修改患者信息弹窗 -->
+<!-- 🟢 修改患者信息弹窗 (完整版) -->
+<!-- 🟢 编辑患者全档案弹窗 -->
+<div class="modal fade" id="editPatientModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title">✏️ 编辑患者档案</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form action="/doctor/updatePatient" method="post">
+                <div class="modal-body">
+                    <input type="hidden" name="id" id="edit_id">
+
+                    <!-- 第一部分：基础信息 -->
+                    <h6 class="text-primary border-bottom pb-2 mb-3">👤 基础信息</h6>
+                    <div class="row mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label small text-muted">真实姓名</label>
+                            <input type="text" name="realName" id="edit_name" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small text-muted">年龄 (岁)</label>
+                            <input type="number" name="age" id="edit_age" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small text-muted">联系电话</label>
+                            <!-- 如果数据库有电话，JS会自动填入；如果没有，这里就是空的 -->
+                            <input type="text" name="phone" id="edit_phone" class="form-control" placeholder="未填写">
+                        </div>
+                    </div>
+
+                    <!-- 第二部分：医疗诊断 -->
+                    <h6 class="text-primary border-bottom pb-2 mb-3 mt-4">🏥 医疗诊断</h6>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">确诊病种</label>
+                            <select name="illnessType" id="edit_type" class="form-select">
+                                <option value="肾病综合征">肾病综合征</option>
+                                <option value="狼疮性肾炎">狼疮性肾炎</option>
+                                <option value="IgA肾病">IgA肾病</option>
+                                <option value="紫癜性肾炎">紫癜性肾炎</option>
+                                <option value="急性肾炎">急性肾炎</option>
+                                <option value="遗传性肾病">遗传性肾病</option>
+                                <option value="急性肾功能不全">急性肾功能不全</option>
+                                <option value="肾小管酸中毒">肾小管酸中毒</option>
+                                <option value="溶血尿毒综合征">溶血尿毒综合征</option>
+                                <option value="直立性蛋白尿血尿">直立性蛋白尿血尿</option>
+                                <option value="慢性肾功能不全">慢性肾功能不全</option>
+                                <option value="其它">其它</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">当前分期</label>
+                            <select name="illnessStage" id="edit_stage" class="form-select">
+                                <option value="1期">1期</option>
+                                <option value="2期">2期</option>
+                                <option value="3期">3期</option>
+                                <option value="4期">4期</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 第三部分：家庭住址 -->
+                    <h6 class="text-primary border-bottom pb-2 mb-3 mt-4">🏠 家庭住址</h6>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <label class="small text-muted">省份</label>
+                            <select name="province" id="edit_province" class="form-select" onchange="changeEditProvince()">
+                                <option value="">请选择省份...</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="small text-muted">城市</label>
+                            <select name="city" id="edit_city" class="form-select" onchange="changeEditCity()">
+                                <option value="">请选择城市...</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="small text-muted">区/县</label>
+                            <select name="district" id="edit_district" class="form-select">
+                                <option value="">请选择区县...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="small text-muted">详细地址</label>
+                        <!-- 如果有详细地址，JS会自动填入 -->
+                        <input type="text" name="detailAddress" id="edit_detail" class="form-control" placeholder="例如：XX街道XX号">
+                    </div>
+
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary px-4">💾 保存更新</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- JS 逻辑 -->
+<script>
+    // --- 1. 地址数据库 ---
+    const addressData = {
+        "北京市": { "市辖区": ["东城区", "西城区", "朝阳区", "海淀区", "丰台区"] },
+        "上海市": { "市辖区": ["黄浦区", "徐汇区", "长宁区", "浦东新区"] },
+        "广东省": { "广州市": ["天河区", "越秀区", "海珠区"], "深圳市": ["福田区", "南山区", "宝安区"] },
+        "浙江省": { "杭州市": ["西湖区", "上城区", "余杭区"], "宁波市": ["海曙区", "江北区"] }
+    };
+
+    // --- 2. 初始化 ---
+    document.addEventListener('DOMContentLoaded', function() {
+        const provSelect = document.getElementById('edit_province');
+        for (let prov in addressData) {
+            provSelect.add(new Option(prov, prov));
+        }
+    });
+
+    // --- 3. 级联逻辑 (省 -> 市) ---
+    function changeEditProvince() {
+        const provSelect = document.getElementById('edit_province');
+        const citySelect = document.getElementById('edit_city');
+        const distSelect = document.getElementById('edit_district');
+
+        citySelect.length = 1; // 重置市
+        distSelect.length = 1; // 重置区
+
+        let prov = provSelect.value;
+        if (!prov || !addressData[prov]) return;
+
+        let cities = addressData[prov];
+        for (let city in cities) {
+            citySelect.add(new Option(city, city));
+        }
+    }
+
+    // --- 4. 级联逻辑 (市 -> 区) ---
+    function changeEditCity() {
+        const provSelect = document.getElementById('edit_province');
+        const citySelect = document.getElementById('edit_city');
+        const distSelect = document.getElementById('edit_district');
+
+        distSelect.length = 1; // 重置区
+
+        let prov = provSelect.value;
+        let city = citySelect.value;
+        if (!city || !addressData[prov] || !addressData[prov][city]) return;
+
+        let districts = addressData[prov][city];
+        for (let dist of districts) {
+            distSelect.add(new Option(dist, dist));
+        }
+    }
+
+    // --- 5. 打开弹窗并自动填充数据 (核心) ---
+    function openEditModal(btn) {
+        // A. 基础字段：有则显示，无则空
+        document.getElementById('edit_id').value = btn.getAttribute('data-id');
+        document.getElementById('edit_name').value = btn.getAttribute('data-name');
+        document.getElementById('edit_age').value = btn.getAttribute('data-age');
+        document.getElementById('edit_phone').value = btn.getAttribute('data-phone');
+        document.getElementById('edit_type').value = btn.getAttribute('data-type');
+        document.getElementById('edit_stage').value = btn.getAttribute('data-stage');
+        document.getElementById('edit_detail').value = btn.getAttribute('data-addr');
+
+        // B. 地址级联回显：智能判断
+        var prov = btn.getAttribute('data-prov');
+        var city = btn.getAttribute('data-city');
+        var dist = btn.getAttribute('data-dist');
+
+        var provSelect = document.getElementById('edit_province');
+        var citySelect = document.getElementById('edit_city');
+        var distSelect = document.getElementById('edit_district');
+
+        // 先重置所有下拉框
+        provSelect.value = "";
+        citySelect.length = 1;
+        distSelect.length = 1;
+
+        // 如果数据库里有省份信息
+        if (prov && prov !== '') {
+            provSelect.value = prov;
+
+            // 自动加载该省的城市列表
+            changeEditProvince();
+
+            // 如果数据库里有城市信息
+            if (city && city !== '') {
+                citySelect.value = city;
+
+                // 自动加载该市的区县列表
+                changeEditCity();
+
+                // 如果数据库里有区县信息
+                if (dist && dist !== '') {
+                    distSelect.value = dist;
+                }
+            }
+        }
+        // 如果上面条件不满足（比如prov为空），下拉框就会保持默认的“请选择...”状态
+    }
+
+    // --- 其他原有函数 (保持不变) ---
+    function selectPatient(id, name) {
+        document.getElementById('patientIdInput').value = id;
+        document.getElementById('currentPatientName').innerText = name;
+        document.getElementById('submitBtn').disabled = false;
+        document.querySelector('.card-header.bg-success').scrollIntoView({behavior: 'smooth'});
+    }
+
+    function applyTemplate(selectObj) {
+        var option = selectObj.options[selectObj.selectedIndex];
+        if (!option.value) return;
+        document.getElementById('inputBreakfast').value = option.getAttribute('data-b');
+        document.getElementById('inputLunch').value = option.getAttribute('data-l');
+        document.getElementById('inputDinner').value = option.getAttribute('data-d');
+        document.getElementById('inputAdvice').value = option.getAttribute('data-a');
+    }
+
+    function syncInputsToTemplate() {
+        document.getElementById('tpl_b').value = document.getElementById('inputBreakfast').value;
+        document.getElementById('tpl_l').value = document.getElementById('inputLunch').value;
+        document.getElementById('tpl_d').value = document.getElementById('inputDinner').value;
+        document.getElementById('tpl_a').value = document.getElementById('inputAdvice').value;
+    }
+
+    function clearForm() {
+        document.getElementById('planForm').reset();
+        document.getElementById('templateSelect').selectedIndex = 0;
+    }
+</script>
+<!-- 🟢 对应的 JavaScript -->
+<script>
+    // 原有的 selectPatient ...
+    // 原有的 applyTemplate ...
+
+    // ✅ 新增：填充编辑弹窗的数据
+    function openEditModal(btn) {
+        // 从按钮的 data-* 属性中获取数据
+        var id = btn.getAttribute('data-id');
+        var name = btn.getAttribute('data-name');
+        var age = btn.getAttribute('data-age');
+        var type = btn.getAttribute('data-type');
+        var stage = btn.getAttribute('data-stage');
+
+        // 填入弹窗的输入框中
+        document.getElementById('edit_id').value = id;
+        document.getElementById('edit_name').value = name;
+        document.getElementById('edit_age').value = age;
+        document.getElementById('edit_type').value = type;
+        document.getElementById('edit_stage').value = stage;
+        document.getElementById('edit_phone').value = btn.getAttribute('data-phone');
+        document.getElementById('edit_addr').value = btn.getAttribute('data-addr');
+    }
+</script>
+</body>
+</html>

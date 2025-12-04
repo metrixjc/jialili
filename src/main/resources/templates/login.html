@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>肾小帮营养膳食管理系统 - 登录</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            /* 1. 设置背景图片：健康、营养、清新的主题 */
+            background: url('https://images.unsplash.com/photo-1490645935967-10de6ba17061?q=80&w=2053&auto=format&fit=crop') no-repeat center center fixed;
+            background-size: cover; /* 确保图片覆盖全屏 */
+            height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        /* 2. 背景遮罩层：加一层淡淡的半透明遮罩，防止背景太花干扰视线 */
+        .bg-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.1); /* 10% 的黑色遮罩 */
+            z-index: -1;
+        }
+
+        /* 3. 登录卡片设计：毛玻璃效果 */
+        .login-card {
+            width: 100%;
+            max-width: 450px;
+            background: rgba(255, 255, 255, 0.92); /* 92% 不透明度的白色 */
+            backdrop-filter: blur(10px); /* 磨砂模糊效果 */
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2); /* 柔和的阴影 */
+            padding: 40px;
+            animation: fadeInUp 0.8s ease-out;
+        }
+
+        .brand-logo {
+            width: 60px;
+            height: 60px;
+            background-color: #0d6efd;
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 30px;
+            margin: 0 auto 15px;
+        }
+
+        .brand-title {
+            color: #2c3e50;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+
+        .brand-subtitle {
+            color: #7f8c8d;
+            font-size: 0.9rem;
+            margin-bottom: 30px;
+        }
+
+        .form-control {
+            border-radius: 10px;
+            padding: 12px;
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+        }
+
+        .form-control:focus {
+            background-color: #fff;
+            box-shadow: 0 0 0 4px rgba(13, 110, 253, 0.15);
+        }
+
+        .btn-login {
+            border-radius: 10px;
+            padding: 12px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            background: linear-gradient(45deg, #0d6efd, #0099ff);
+            border: none;
+            transition: all 0.3s;
+        }
+
+        .btn-login:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(13, 110, 253, 0.3);
+        }
+
+        /* 简单的入场动画 */
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+<!-- 背景遮罩 -->
+<div class="bg-overlay"></div>
+
+<div class="login-card">
+    <!-- Logo 图标区 -->
+    <div class="text-center">
+        <div class="brand-logo">💊</div> <!-- 这里可以用 font-awesome 图标或 img 标签替换 -->
+        <h3 class="brand-title">肾小帮营养膳食管理系统</h3>
+        <p class="brand-subtitle">科学膳食 · 呵护童心 · 守护健康</p>
+    </div>
+
+    <!-- 错误提示 -->
+    <div th:if="${msg}" class="alert alert-danger py-2 text-center" style="font-size: 0.9rem;" th:text="${msg}"></div>
+
+    <form action="/login" method="post">
+        <div class="mb-3">
+            <input type="text" name="username" class="form-control" placeholder="请输入用户名 或 手机号" required>
+        </div>
+        <div class="mb-4">
+            <input type="password" name="password" class="form-control" placeholder="请输入密码" required>
+        </div>
+        <!-- ✅ 新增：验证码区域 -->
+        <div class="mb-4 d-flex align-items-center justify-content-between">
+            <!-- 输入框 -->
+            <input type="text" name="code" class="form-control me-2" placeholder="验证码" style="width: 60%;" required>
+
+            <!-- 验证码图片 -->
+            <!-- 点击图片触发 refreshCaptcha() 函数 -->
+            <img src="/captcha" id="captchaImg" onclick="refreshCaptcha()"
+                 style="cursor: pointer; border-radius: 8px; border: 1px solid #ddd; height: 45px;"
+                 title="看不清？点击刷新">
+        </div>
+
+
+        <button type="submit" class="btn btn-primary btn-login w-100 mb-3">安 全 登 录</button>
+
+        <div class="d-flex justify-content-between align-items-center mt-4">
+            <a href="/register" class="text-decoration-none fw-bold text-primary">立即注册账号</a>
+            <span class="text-muted small">忘记密码?</span>
+        </div>
+    </form>
+</div>
+<script>
+    function refreshCaptcha() {
+        var img = document.getElementById("captchaImg");
+        // 加时间戳 t=... 是为了防止浏览器缓存图片，强制重新请求后端
+        img.src = "/captcha?t=" + new Date().getTime();
+    }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <title>患者饮食记录详情</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+<div class="container mt-4">
+  <!-- 顶部导航栏 -->
+  <div class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-2">
+    <h3>
+      📋 饮食监测记录:
+      <span class="text-primary" th:text="${patient.realName}"></span>
+      <small class="text-muted fs-6" th:text="'(' + ${patient.illnessType} + ' - ' + ${patient.illnessStage} + ')'"></small>
+    </h3>
+    <!-- 关闭/返回按钮 -->
+    <button onclick="window.close()" class="btn btn-secondary">关闭页面</button>
+  </div>
+
+  <!-- 记录表格 -->
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <table class="table table-hover table-bordered table-striped">
+        <thead class="table-primary">
+        <tr>
+          <th style="width: 120px;">记录日期</th>
+          <th>🍳 早餐内容</th>
+          <th>🍚 午餐内容</th>
+          <th>🥣 晚餐内容</th>
+          <th>📝 备注/反馈</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="rec : ${records}">
+          <!-- 日期列 -->
+          <td class="fw-bold text-center" th:text="${rec.recordDate}"></td>
+
+          <!-- 三餐内容 -->
+          <td th:text="${rec.breakfast}"></td>
+          <td th:text="${rec.lunch}"></td>
+          <td th:text="${rec.dinner}"></td>
+
+          <!-- 备注 (如果有内容则标红显示) -->
+          <td>
+                        <span th:if="${rec.notes != null and rec.notes != ''}"
+                              class="text-danger fw-bold"
+                              th:text="${rec.notes}"></span>
+            <span th:if="${rec.notes == null or rec.notes == ''}" class="text-muted">-</span>
+          </td>
+        </tr>
+
+        <!-- 空状态提示 -->
+        <tr th:if="${#lists.isEmpty(records)}">
+          <td colspan="5" class="text-center py-4 text-muted">
+            该患者暂时没有提交任何饮食记录。
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
